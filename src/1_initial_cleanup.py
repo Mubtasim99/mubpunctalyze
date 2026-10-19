@@ -14,41 +14,42 @@ import matplotlib.pyplot as plt
 
 # ====================== USER CONFIGURATION ======================
 # Paths and experiments
-input_path = Path('M:/Olivia')
+input_path = Path('raw_data')
 output_folder = Path('results/initial_cleanup')
-experiments = ['2026-04-10']  # List of folders; None = all
+# experiments = ['2026-04-10']  # List of folders; None = all
 image_extensions = {'.czi', '.tif', '.tiff', '.lif', '.nd2'}
 
-# Well-to-sample mappings (for multi-well acquisitions)
-set1 = {
-    'B2-B2': 'jetprime_PopTag-co-mCherry_LIP5_0',
-    'B3-B3': 'jetprime_FREE1-co-mCherry_LIP5_0',
-    'B4-B4': 'jetprime_FLOE2-co-mCherry_LIP5_0',
-    'B5-B5': 'jetprime_FLOE3-co-mCherry_LIP5_0',
-}
-set2 = {
-    'B2-B2': 'jetprime_PopTag-co-mCherry_0',
-    'B3-B3': 'jetprime_FREE1-co-mCherry_0',
-    'B4-B4': 'jetprime_FLOE2-co-mCherry_0',
-    'B5-B5': 'jetprime_FLOE3-co-mCherry_0',
-}
-experiment_mappings = {
-    '2026-04-10': set1,
-    '2026-04-11': set1,
-    '2026-04-14': set2,
-    '2026-04-15': set2,
-}
+# # Well-to-sample mappings (for multi-well acquisitions)
+# set1 = {
+#     'B2-B2': 'jetprime_PopTag-co-mCherry_LIP5_0',
+#     'B3-B3': 'jetprime_FREE1-co-mCherry_LIP5_0',
+#     'B4-B4': 'jetprime_FLOE2-co-mCherry_LIP5_0',
+#     'B5-B5': 'jetprime_FLOE3-co-mCherry_LIP5_0',
+# }
+# set2 = {
+#     'B2-B2': 'jetprime_PopTag-co-mCherry_0',
+#     'B3-B3': 'jetprime_FREE1-co-mCherry_0',
+#     'B4-B4': 'jetprime_FLOE2-co-mCherry_0',
+#     'B5-B5': 'jetprime_FLOE3-co-mCherry_0',
+# }
+# experiment_mappings = {
+#     '2026-04-10': set1,
+#     '2026-04-11': set1,
+#     '2026-04-14': set2,
+#     '2026-04-15': set2,
+# }
+experiment_mappings = {}  # No mappings by default
 default_mapping = None  # Fallback for unlisted experiments
 
 # Image processing
-scene_mode = 'mosaic'     # 'auto', 'mosaic', 'split', 'single'
-MIP = True               # Maximum Z projection
+scene_mode = 'single'     # 'auto', 'mosaic', 'split', 'single'
+MIP = True              # Maximum Z projection
 experiment_prefix = True # Prefix output filenames with experiment
 skip_existing = True     # False = overwrite existing files
 
 # File filtering
 do_not_quantitate = ['_no-', 'noDNA', 'UT', 'test', 'fewcells', 'poorfocus']
-required_name_parts = ['(', 'co_']  # [] = no restrictions
+# required_name_parts = ['(', 'co_']  # [] = no restrictions
 # ================================================================
 
 
@@ -264,8 +265,7 @@ def discover_images(root, selected, extensions, exclude, required):
 
 
 if __name__ == '__main__':
-    images = discover_images(input_path, experiments, image_extensions,
-                             do_not_quantitate, required_name_parts)
+    images = discover_images(input_path, None, image_extensions, do_not_quantitate, [])
     logger.info(f'Found {len(images)} images')
     errors = []
     for label, path in images:
