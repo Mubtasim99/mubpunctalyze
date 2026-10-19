@@ -183,7 +183,7 @@ def run_qc_pipeline(filter_fluoro=True):
             continue
 
         #  load only what you need
-        image = np.load(os.path.join(image_folder, fname))
+        image = np.load(os.path.join(image_folder, fname)).squeeze()  # remove singleton dimensions
         mask = np.load(os.path.join(mask_folder, f"{name}_sammask.npy"))
 
         #  shape check
