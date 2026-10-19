@@ -18,8 +18,9 @@ logger.info('import ok')
 
 image_folder = 'results/initial_cleanup/'
 output_folder = 'results/cellpose_masking/'
-cyto = [0, 1] # cytoplasmic channels
+cyto = [0] # cytoplasmic channels
 nucleus = [-1] # nuclear channels
+visualise_idx = [0, 5, 45] # indices of images (in sorted filename order) to visualise; [] = none
 
 if not os.path.exists(output_folder):
     os.mkdir(output_folder)
@@ -78,7 +79,7 @@ def apply_cellpose(images, image_type='sam', diameter=None, flow_threshold=0.4, 
         # resize flows to original size
         resized_flows = []
         for flow in flows:
-            resized_flows.append(cv2.resize(flow[0][0], orig_size))
+            resized_flows.append(cv2.resize(flow[0][0], (orig_size[0], orig_size[1])))
         flows = resized_flows
 
     else:
@@ -126,11 +127,11 @@ def visualise_cellpose(images, masks, flows, big_images=False):
 if __name__ == '__main__':
     
     # ---------------- initialise file list ----------------
-    file_list = [filename for filename in os.listdir(
-        image_folder) if 'npy' in filename]
+    file_list = sorted(filename for filename in os.listdir(
+        image_folder) if 'npy' in filename)
 
     images_dict = {filename.replace('.npy', ''): np.load(
-        f'{image_folder}{filename}') for filename in file_list}
+        f'{image_folder}{filename}').squeeze() for filename in file_list}
 
     # ---------------- prepare images ----------------
     # Cellpose-SAM will use the first 3 channels of your image, truncating the rest. It has been trained with the cytoplasm and nuclear channels in any order, with the other channel set to zero.
@@ -169,12 +170,12 @@ if __name__ == '__main__':
     model = models.CellposeModel(model_type='sam', gpu=True)
 
     # to check a subset, use imgs_cp = dict(islice(my_dict.items(), N))
-    for name, img in imgs_cp.items():
+    for idx, (name, img) in enumerate(imgs_cp.items()):
         if name in existing_masks:
             logger.info(f'skipping {name}, mask already exists.')
             continue
 
-        logger.info(f'processing {name}...')
+        logger.info(f'processing [{idx}] {name}...')
 
         masks, flows, styles = apply_cellpose(
             [img],
@@ -185,7 +186,8 @@ if __name__ == '__main__':
         )
 
         # check the masks with visualisation, else you can skip this step
-        visualise_cellpose([[images_dict[name][[0,1]].sum(axis=0)]], masks, flows, big_images=True)
+        if idx in visualise_idx:
+            visualise_cellpose([[images_dict[name][[0,1]].sum(axis=0)]], masks, flows, big_images=True)
 
         # ---------------- save masks ----------------
         out_path = os.path.join(output_folder, f'{name}_sammask.npy')
