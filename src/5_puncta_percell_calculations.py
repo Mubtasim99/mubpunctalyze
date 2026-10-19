@@ -9,7 +9,7 @@ import sys
 from loguru import logger
 
 # special import, path to script
-puncta_ana_path = 'punctalyze/src/4_puncta_detection.py'
+puncta_ana_path = 'src/4_puncta_detection.py'
 
 # load the module dynamically due to annoying file name
 spec = importlib.util.spec_from_file_location('puncta_detection', puncta_ana_path)
@@ -108,7 +108,7 @@ if __name__ == '__main__':
     feature_information = pd.read_csv(f'{input_folder}puncta_features.csv')
 
     # Calculate summarized features per cell
-    summary = calculate_cell_features(feature_information, group_cols=['image_name', 'cell_number', 'tag', 'condition', 'mcherry_bait', 'rep'])
+    summary = calculate_cell_features(feature_information, group_cols=['image_name', 'cell_number', 'tag', 'condition', 'ATXN2-647', 'rep'])
 
     # Define features of interest (excluding metadata columns)
     cols = summary.columns.tolist()
@@ -120,6 +120,6 @@ if __name__ == '__main__':
         'cell_cv', 'cell_skew', 'cell_coi1_intensity_mean', 'puncta_intensity_mean']
 
     # Save dataframes (raw, averaged, normalized, normalized averaged)
-    save_dataframes(summary, cols, group_cols=['condition', 'mcherry_bait', 'rep'])
+    save_dataframes(summary, cols, group_cols=['condition', 'tag', 'ATXN2-647', 'rep'])
 
     logger.info('saved puncta feature averaged-per-cell dataframes')
