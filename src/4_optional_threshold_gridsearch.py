@@ -21,7 +21,7 @@ from skimage.filters import threshold_local
 from skimage.morphology import white_tophat, disk
 import functools
 # special import, path to script
-napari_utils_path = 'punctalyze/src/3_napari.py' # adjust as needed
+napari_utils_path = 'src/3_napari.py' # adjust as needed
 
 # load the module dynamically due to annoying file name
 spec = importlib.util.spec_from_file_location("napari", napari_utils_path)
@@ -42,10 +42,10 @@ SIGMA = 1  # for Gaussian blur
 MAD_MULTIPLIER = 3  # multiplier for the MAD-based threshold
 THRESHOLD_TYPE = 'gaussian'  # 'gaussian' or 'mad'
 SAT_FRAC_CUTOFF = 0.01  # for consistency with remove_saturated_cells
-COI_1 = 1  # channel of interest for saturation check (e.g., 1 for channel 2)
-COI_2 = 0  # secondary channel of interest for comparisons
-COI_1_name = 'mCherry-LIP5'  # name of the first channel of interest, for plotting
-COI_2_name  = 'eGFP'  # name of the second channel of interest, for plotting
+COI_1 = 1  # channel puncta are segmented on (MLLE-GFP)
+COI_2 = 0  # channel measured inside COI_1 puncta (ATXN2-647); coi2_partition_coeff = ATXN2 partitioning into MLLE-GFP puncta
+COI_1_name = 'MLLE-GFP'  # name of the first channel of interest, for plotting
+COI_2_name  = 'ATXN2-647'  # name of the second channel of interest, for plotting
 MIN_PUNCTA_SIZE = 3**2  # minimum size of puncta
 SCALE_PX = (294.67/2720) # size of one pixel in units specified by the next constant
 SCALE_UNIT = 'um'  # units for the scale bar
@@ -659,6 +659,9 @@ if __name__ == '__main__':
         mask = np.load(mask_path, allow_pickle=True)
 
         cell_mask = mask[0]
+        if not cell_mask.any():
+            logger.warning(f'no cells in mask for {name}, skipping')
+            continue
 
         filtered_img = filter_saturated_images(
             {name: image}, 
