@@ -17,6 +17,8 @@ sns.set_palette('Paired')
 # configuration
 input_folder = 'results/summary_calculations/'
 output_folder = 'results/plotting/'
+reference_condition = 'MLLE-WT'  # dashed line on each plot marks the mean of this condition
+condition_order = ['MLLE-WT', 'MLLE-P555del']  # x-axis order; reference first
 
 os.makedirs(output_folder, exist_ok=True)
 
@@ -72,9 +74,10 @@ def plot_stats(data_raw, data_agg, features, title, save_name, x='condition', hu
     else:
         N_per_group = data_agg.groupby(group_keys).size()
 
-    # --- Compute n (cells) ---
-    if cell_id_col in data_raw.columns:
-        n_per_group = data_raw.groupby(group_keys)[cell_id_col].nunique()
+    # --- Compute n (cells), a cell being a unique image + cell number ---
+    cell_cols = [c for c in [cell_id_col, 'cell_number'] if c in data_raw.columns]
+    if cell_cols:
+        n_per_group = data_raw.drop_duplicates(group_keys + cell_cols).groupby(group_keys).size()
     else:
         n_per_group = data_raw.groupby(group_keys).size()
 
@@ -88,7 +91,7 @@ def plot_stats(data_raw, data_agg, features, title, save_name, x='condition', hu
     N_min, N_max = N_per_group.min(), N_per_group.max()
     n_min, n_max = n_per_group.min(), n_per_group.max()
 
-    summary_text = f"N = {N_min}–{N_max} replicates\nn = {n_min}–{n_max} cells"
+    summary_text = f"N = {N_min}–{N_max} images (technical replicates)\nn = {n_min}–{n_max} cells"
 
     fig, axes = plt.subplots(nrows=4, ncols=4, figsize=(30, 30))
     axes = axes.flatten()
@@ -110,9 +113,8 @@ def plot_stats(data_raw, data_agg, features, title, save_name, x='condition', hu
                 annotator.apply_test()
                 annotator.annotate()
 
-            # make horizontal axis line at mean of mCherry-LIP5 construct
-            data_agg_lip5 = data_agg[(data_agg['condition'] == 'eGFP-co-mCherry') & (data_agg['mcherry_bait'] == 'LIP5')]
-            mean_value = data_agg_lip5[feature].mean()
+            # make horizontal axis line at mean of the reference condition
+            mean_value = data_agg[data_agg['condition'] == reference_condition][feature].mean()
             ax.axhline(y=mean_value, color='gray', linestyle='--', linewidth=2)
 
         # turn off unused subplots
@@ -158,9 +160,8 @@ def plot_stats(data_raw, data_agg, features, title, save_name, x='condition', hu
                 annotator.apply_test()
                 annotator.annotate()
 
-            # make horizontal axis line at mean of mCherry-LIP5 construct
-            data_agg_lip5 = data_agg[(data_agg['condition'] == 'eGFP-co-mCherry') & (data_agg['mcherry_bait'] == 'LIP5')]
-            mean_value = data_agg_lip5[feature].mean()
+            # make horizontal axis line at mean of the reference condition
+            mean_value = data_agg[data_agg['condition'] == reference_condition][feature].mean()
             ax.axhline(y=mean_value, color='gray', linestyle='--', linewidth=2)
             plt.setp(ax.get_xticklabels(), rotation=45, ha='right')
 
@@ -181,7 +182,7 @@ if __name__ == '__main__':
 
     puncta_features = ['puncta_area', 'puncta_eccentricity', 'puncta_aspect_ratio',
                 'puncta_circularity', 'puncta_cv', 'puncta_skew',
-                'coi1_partition_coeff', 'cell_std',
+                'coi1_partition_coeff', 'coi2_partition_coeff', 'cell_std',
                 'cell_cv', 'cell_skew']
 
     percell_features = ['cell_size', 'mean_puncta_area', 'puncta_area_proportion', 'puncta_count',
@@ -191,18 +192,12 @@ if __name__ == '__main__':
             # 'cell_std',
             'cell_cv', 'cell_skew', 'cell_coi1_intensity_mean']
 
-    # could use combinations function to generate pairs dynamically, but here we define them explicitly
+    # compare each condition against the reference (here: MLLE-WT vs MLLE-P555del)
     conditions = dfs['puncta_features']['condition'].unique().tolist()
-    bait = dfs['puncta_features']['mcherry_bait'].unique().tolist()
-    # make tuples of (condition, bait) for pairs of baits to compare
-    paired_list = [((cond, 'LIP5'), (cond, 'LIP5(Y-S)16')) for cond in conditions]  # only compare to WT
-    # paired_conditions = combinations(conditions, 2)
-    # paired_list = list(paired_conditions)
-    # paired_list = [pair for pair in paired_list if 'mCherry-LIP5' in pair]  # only compare to WT
-    order = sorted(conditions)
-    palette = sns.color_palette('tab10', n_colors=len(conditions))
+    order = [c for c in condition_order if c in conditions] + sorted(c for c in conditions if c not in condition_order)
+    paired_list = [(reference_condition, cond) for cond in order if cond != reference_condition]
 
-    # prepare plotting configuration as [(title, features, raw_df, reps_df), (etc...)]
+    # prepare plotting configuration as [(title, features, raw_df, reps_df, save_name), (etc...)]
     plotting_configs = [
         ('per puncta, raw', puncta_features, dfs['puncta_features'], dfs['puncta_features_reps'], 'perpuncta_raw.svg'),
         ('per puncta, normalized', puncta_features, dfs['puncta_features_normalized'], dfs['puncta_features_normalized_reps'], 'perpuncta_normalized.svg'),
@@ -210,3 +205,9 @@ if __name__ == '__main__':
         ('per cell, normalized', percell_features, dfs['percell_norm'], dfs['percell_norm_reps'], 'percell_normalized.svg'),
     ]
 
+    for title, features, raw_df, reps_df, save_name in plotting_configs:
+        logger.info(f'plotting {title}...')
+        plot_stats(raw_df, reps_df, features, title, save_name,
+                   x='condition', hue=None, pairs=paired_list, order=order)
+
+    logger.info('plotting complete')
