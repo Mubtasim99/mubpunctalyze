@@ -21,7 +21,7 @@ from skimage.filters import threshold_local
 from skimage.morphology import white_tophat, disk
 import functools
 # special import, path to script
-napari_utils_path = 'punctalyze/src/3_napari.py' # adjust as needed
+napari_utils_path = 'src/3_napari.py' # adjust as needed
 
 # load the module dynamically due to annoying file name
 spec = importlib.util.spec_from_file_location("napari", napari_utils_path)
@@ -42,10 +42,10 @@ SIGMA = 1  # for Gaussian blur
 MAD_MULTIPLIER = 3  # multiplier for the MAD-based threshold
 THRESHOLD_TYPE = 'gaussian'  # 'gaussian' or 'mad'
 SAT_FRAC_CUTOFF = 0.01  # for consistency with remove_saturated_cells
-COI_1 = 1  # channel of interest for saturation check (e.g., 1 for channel 2)
-COI_2 = 0  # secondary channel of interest for comparisons
-COI_1_name = 'mCherry-LIP5'  # name of the first channel of interest, for plotting
-COI_2_name  = 'eGFP'  # name of the second channel of interest, for plotting
+COI_1 = 1  # channel puncta are segmented on (MLLE-GFP)
+COI_2 = 0  # channel measured inside COI_1 puncta (ATXN2-647); coi2_partition_coeff = ATXN2 partitioning into MLLE-GFP puncta
+COI_1_name = 'MLLE-GFP'  # name of the first channel of interest, for plotting
+COI_2_name  = 'ATXN2-647'  # name of the second channel of interest, for plotting
 MIN_PUNCTA_SIZE = 3**2  # minimum size of puncta
 SCALE_PX = (294.67/2720) # size of one pixel in units specified by the next constant
 SCALE_UNIT = 'um'  # units for the scale bar
@@ -366,12 +366,6 @@ if __name__ == '__main__':
 
         cell_mask = mask[0]
 
-        # --- wrangle channels to match expected input for saturation check ---
-        if 'mCh' in name:
-            image = np.stack([image[COI_2], image[COI_1]])
-        else:
-            image = np.stack([image[COI_1], image[COI_2]])
-
         # --- filter ---
         filtered_img = filter_saturated_images(
             {name: image}, 
@@ -421,10 +415,13 @@ if __name__ == '__main__':
 
     # --- data wrangling ---
     logger.info('starting data wrangling and saving...')
-    features['tag'] = features['image_name'].str.split('_').str[2].str.split('-').str[0] 
-    features['condition'] = features['image_name'].str.split('_').str[2] 
-    features['mcherry_bait'] = features['image_name'].str.split('_').str[3]
-    features['rep'] = features['image_name'].str.split('_').str[0] + '_' + features['image_name'].str.split('_').str[1]
+    # e.g. raw_data_260918_MLLE-P555del-GFP_ATXN2-R-647-01
+    parts = features['image_name'].str.extract(
+        r'(?P<condition>MLLE-[^_]+)-GFP_(?P<stain>[^_]+)-(?P<rep>\d+)$')
+    features['condition'] = parts['condition']          # MLLE-WT / MLLE-P555del
+    features['tag'] = parts['condition'] + '-GFP'       # GFP construct, varies by condition
+    features['ATXN2-647'] = parts['stain']           # ATXN2-R-647, same for all samples
+    features['rep'] = parts['rep']                      # image number (technical replicate)
 
     # --- data saving ---
     features.to_csv(f'{output_folder}puncta_features.csv', index=False)
@@ -435,7 +432,7 @@ if __name__ == '__main__':
             'coi2_area', 'coi2_label', 'coi2_puncta_area_proportion', 
             'coi2_partition_coeff', 'coi1_partition_coeff', 'cell_std',
             'cell_cv', 'cell_skew', 'puncta_area_proportion']    
-    rep_df = aggregate_features_by_group(features, ['condition', 'mcherry_bait', 'rep'], cols)
+    rep_df = aggregate_features_by_group(features, ['condition', 'tag', 'ATXN2-647', 'rep'], cols)
     rep_df.to_csv(f'{output_folder}puncta_features_reps.csv', index=False)
 
     # save features normalized to cell intensity of channel of interest
@@ -445,7 +442,7 @@ if __name__ == '__main__':
     df_norm.to_csv(f'{output_folder}puncta_features_normalized.csv', index=False)
 
     # save normalized averages per biological replicate
-    rep_norm_df = aggregate_features_by_group(df_norm, ['condition', 'mcherry_bait', 'rep'], cols)
+    rep_norm_df = aggregate_features_by_group(df_norm, ['condition', 'tag', 'ATXN2-647', 'rep'], cols)
     rep_norm_df.to_csv(f'{output_folder}puncta_features_normalized_reps.csv', index=False)
 
     logger.info('data wrangling and saving complete')
