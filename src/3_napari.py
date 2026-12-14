@@ -22,7 +22,7 @@ SATURATION_THRESHOLD = 2**16 - 1  # assuming 16-bit images
 SATURATION_FRAC_CUTOFF = 0.05 # saturation tolerance, fraction of pixels in a cell that can be saturated before cell is discarded
 NUCLEUS_AREA_THRESHOLD = 800 # minimum area for a nucleus to be considered valid, in pixels
 BORDER_BUFFER_SIZE = 10 # number of pixels from the edge of the image to consider as 'border' for removal of border-touching objects
-COI = [0, 1] # channel of interest for saturation check 
+COI = [0] # channel of interest for saturation check 
 FLUORO_INTENSITY_THRESHOLD = 500  # threshold for significant fluorescence intensity in COI
 FLUORO_FRACTION_CUTOFF = 0.1  # expression tolerance, fraction of pixels in a cell that must be above the fluorescence threshold to be kept
 
@@ -107,6 +107,13 @@ def filter_cells_by_fluoro_expression(image_stack, cells_mask, COI=COI):
     return filtered_cells
 
 
+def bin_cells_by_fluoro_expression(image_stack, cells_mask, ch=1):
+    """Split cells into positive/negative label masks based on signal in channel `ch`."""
+    positive = filter_cells_by_fluoro_expression(image_stack, cells_mask, COI=[ch])
+    negative = np.where((cells_mask > 0) & (positive == 0), cells_mask, 0)
+    return positive, negative
+
+
 def remove_border_objects(mask):
     return clear_border(mask, buffer_size=BORDER_BUFFER_SIZE)
 
@@ -149,6 +156,8 @@ def validate_with_napari(image_stack, image_name, mask_stack):
     viewer.add_image(image_stack, name='image_stack')
     viewer.add_labels(mask_stack[0], name='cells')
     viewer.add_labels(mask_stack[1], name='nuclei')
+    _, ch1_negative = bin_cells_by_fluoro_expression(image_stack, mask_stack[0], ch=1)
+    viewer.add_labels(ch1_negative, name='ch1_negative', opacity=0.8)  # display only, not saved
 
     # Show and block until window closed
     viewer.window._qt_window.show()

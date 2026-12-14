@@ -13,3 +13,12 @@
 # input output folders
 raw_data/
 results/
+
+# macOS folder settings
+.DS_Store
+
+# in vitro raw images (large)
+raw_data_invitro/
+
+# exported chat transcripts
+chat_exports/*.html

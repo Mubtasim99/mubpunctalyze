@@ -18,9 +18,11 @@ logger.info('import ok')
 
 image_folder = 'results/initial_cleanup/'
 output_folder = 'results/cellpose_masking/'
-cyto = [0] # cytoplasmic channels
+cyto = [0,1] # cytoplasmic channels
 nucleus = [-1] # nuclear channels
 visualise_idx = [0, 5, 45] # indices of images (in sorted filename order) to visualise; [] = none
+CELL_DIAMETER = 150 # approx. cell diameter in pixels; cellpose rescales by 30/diameter, needed as cells are ~300 px here
+NUCLEUS_DIAMETER = 100 # approx. nucleus diameter in pixels, used for the separate nuclear segmentation
 
 if not os.path.exists(output_folder):
     os.mkdir(output_folder)
@@ -65,7 +67,7 @@ def apply_cellpose(images, image_type='sam', diameter=None, flow_threshold=0.4, 
 
         # apply cellpose to resized images
         masks, flows, styles = model.eval(
-            images, diameter=diameter, flow_threshold=flow_threshold, cellprob_threshold=cellprob_threshold, niter=niter)
+            images, channel_axis=0, diameter=diameter, flow_threshold=flow_threshold, cellprob_threshold=cellprob_threshold, niter=niter)
         
         # resize masks to original size
         resized_masks = []
@@ -84,7 +86,7 @@ def apply_cellpose(images, image_type='sam', diameter=None, flow_threshold=0.4, 
 
     else:
         masks, flows, styles = model.eval(
-            images, diameter=diameter, flow_threshold=flow_threshold, cellprob_threshold=cellprob_threshold, niter=niter)
+            images, channel_axis=0, diameter=diameter, flow_threshold=flow_threshold, cellprob_threshold=cellprob_threshold, niter=niter)
 
     return masks, flows, styles
 
@@ -104,8 +106,7 @@ def visualise_cellpose(images, masks, flows, big_images=False):
         ax[0].set_title("original")
 
         # plot flow fields
-        flow = flows[idx] if big_images else flows[idx][0][0]
-        flow = flows[idx]
+        flow = flows[idx] if big_images else flows[idx][0]
         ax[1].imshow(flow)
         ax[1].set_title("flows")
 
@@ -177,17 +178,14 @@ if __name__ == '__main__':
 
         logger.info(f'processing [{idx}] {name}...')
 
-        masks, flows, styles = apply_cellpose(
-            [img],
-            niter=2000,
-            big_images=True,
-            cellprob_threshold=-2.0,
-            flow_threshold=0.8
-        )
+        # segment whole cells on the cyto + nuclear stack, then nuclei on the nuclear channel alone
+        cell_masks, flows, styles = apply_cellpose([img], diameter=CELL_DIAMETER, big_images=False)
+        nuc_masks, _, _ = apply_cellpose([img[[1]]], diameter=NUCLEUS_DIAMETER, big_images=False)
+        masks = [np.stack((cell_masks[0], nuc_masks[0]))]  # [cells, nuclei], as expected by 3_napari.py
 
         # check the masks with visualisation, else you can skip this step
         if idx in visualise_idx:
-            visualise_cellpose([[images_dict[name][[0,1]].sum(axis=0)]], masks, flows, big_images=True)
+            visualise_cellpose([[images_dict[name][[0,1]].sum(axis=0)]], masks, flows, big_images=False)
 
         # ---------------- save masks ----------------
         out_path = os.path.join(output_folder, f'{name}_sammask.npy')

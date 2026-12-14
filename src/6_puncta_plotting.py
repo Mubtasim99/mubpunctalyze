@@ -16,7 +16,7 @@ sns.set_palette('Paired')
 
 # configuration
 input_folder = 'results/summary_calculations/'
-output_folder = 'results/plotting/'
+output_folder = 'results/puncta_features/'
 reference_condition = 'MLLE-WT'  # dashed line on each plot marks the mean of this condition
 condition_order = ['MLLE-WT', 'MLLE-P555del']  # x-axis order; reference first
 

@@ -15,7 +15,7 @@ from skimage import measure, segmentation, morphology
 from skimage.morphology import remove_small_objects
 from scipy import stats
 from scipy.stats import skewtest
-from scipy.ndimage import gaussian_filter
+from scipy.ndimage import gaussian_filter, distance_transform_edt
 from loguru import logger
 from skimage.filters import threshold_local
 from skimage.morphology import white_tophat, disk
@@ -37,7 +37,7 @@ plt.rcParams.update({'font.size': 14})
 sns.set_palette('Paired')
 
 # --- configuration ---
-STD_THRESHOLD = 3  # number of standard deviations above mean for puncta thresholding
+STD_THRESHOLD = 2  # number of standard deviations above mean for puncta thresholding
 SIGMA = 1  # for Gaussian blur
 MAD_MULTIPLIER = 3  # multiplier for the MAD-based threshold
 THRESHOLD_TYPE = 'gaussian'  # 'gaussian' or 'mad'
@@ -52,11 +52,15 @@ SCALE_UNIT = 'um'  # units for the scale bar
 image_folder = 'results/initial_cleanup/'
 mask_folder = 'results/napari_masking/'
 output_folder = 'results/summary_calculations/'
-proofs_folder = 'results/proofs/'
+proofs_folder = 'results/proofs/puncta_detection/'
+cellpose_folder = 'results/cellpose_masking/'  # unedited Cellpose masks (all cells), used to find empty background
+SUBTRACT_BACKGROUND = True  # subtract camera/offset background from both channels before measuring intensities
+BG_DISTANCE = 20  # background pixels must be at least this far (px) from any Cellpose cell
+background_path = f'{output_folder}background_levels.csv'
+MIN_CELL_RAW_INTENSITY = 150  # raw a.u., ~2x background; dimmer cells are dropped (applied to raw, not background-subtracted, intensity)
 
 for folder in [output_folder, proofs_folder]:
-    if not os.path.exists(folder):
-        os.mkdir(folder)
+    os.makedirs(folder, exist_ok=True)
 
 
 def feature_extractor(mask, properties=None):
@@ -114,6 +118,29 @@ def generate_cytoplasm_masks(masks):
     return cyto_masks
 
 
+@functools.lru_cache(maxsize=1)
+def get_background():
+    """Background per channel {COI_2: bg, COI_1: bg}: median of pixels > BG_DISTANCE px from any Cellpose cell,
+    per image, then the median across images (the offset is a camera constant; a per-image value is thrown off
+    by crowded fields with unsegmented ATXN2-positive cells). Per-image values are saved to background_levels.csv."""
+    if not SUBTRACT_BACKGROUND:
+        return {COI_1: 0.0, COI_2: 0.0}
+    rows = []
+    for fn in sorted(os.listdir(cellpose_folder)):
+        if not fn.endswith('_sammask.npy'):
+            continue
+        name = fn.removesuffix('_sammask.npy')
+        img = np.load(os.path.join(image_folder, f'{name}.npy')).squeeze()
+        far = distance_transform_edt(np.load(os.path.join(cellpose_folder, fn))[0] == 0) > BG_DISTANCE
+        rows.append({'image_name': name, 'bg_pixel_fraction': far.mean(),
+                     **{f'ch{ch}_background': np.median(img[ch][far]) for ch in (COI_1, COI_2)}})
+    df = pd.DataFrame(rows)
+    df.to_csv(background_path, index=False)
+    bg = {ch: float(df[f'ch{ch}_background'].median()) for ch in (COI_1, COI_2)}
+    logger.info(f'background (a.u.): {COI_1_name} {bg[COI_1]:.1f}, {COI_2_name} {bg[COI_2]:.1f}')
+    return bg
+
+
 def filter_saturated_images(images, masks):
     # logger.info('filtering saturated cells...')
     filtered = {}
@@ -132,8 +159,9 @@ def filter_saturated_images(images, masks):
             COI=COI_1
         )
 
-        # build stack for downstream processing as [coi2, coi1, cell_masks]
-        filtered[name] = np.stack([img[COI_2], img[COI_1], cells])
+        # build stack for downstream processing as [coi2, coi1, cell_masks], background-subtracted
+        bg = get_background()
+        filtered[name] = np.stack([img[COI_2] - bg[COI_2], img[COI_1] - bg[COI_1], cells.astype(float)])
     # logger.info('saturated cells filtered')
     return filtered
 
@@ -174,6 +202,7 @@ def collect_features(image_dict):
 
     for name, img in image_dict.items():
         coi2, coi1, mask = img
+        mask = mask.astype(int)  # stack is float after background subtraction
         unique_cells = np.unique(mask)[1:]
         contours = measure.find_contours((mask > 0).astype(int), 0.8)
         contour = [c for c in contours if len(c) >= 100]
@@ -380,8 +409,9 @@ if __name__ == '__main__':
         df = extra_puncta_features(df)
 
         # optional: remove cells too dim in either channel, to avoid artifacts in partition coefficient calculations
-        df = df[df['cell_coi1_intensity_mean'] >= 500]
-        df = df[df['cell_coi2_intensity_mean'] >= 500]
+        bg = get_background()  # threshold is on raw intensity, so add background back
+        df = df[df['cell_coi1_intensity_mean'] + bg[COI_1] >= MIN_CELL_RAW_INTENSITY]  # keeps dim expressers, drops untransfected cells
+        df = df[df['cell_coi2_intensity_mean'] + bg[COI_2] >= MIN_CELL_RAW_INTENSITY]
 
         # remove small cells
         df = df[df['cell_size'] >= 10**2]

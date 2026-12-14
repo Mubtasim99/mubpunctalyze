@@ -52,7 +52,7 @@ SCALE_UNIT = 'um'  # units for the scale bar
 image_folder = 'results/initial_cleanup/'
 mask_folder = 'results/napari_masking/'
 output_folder = 'results/summary_calculations/'
-proofs_folder = 'results/proofs/'
+proofs_folder = 'results/proofs/threshold_gridsearch/'
 
 # Current method
 TEST_SIGMAS = [1, 1.5, 2]
@@ -83,8 +83,7 @@ DOG_PARAMS = [
 TOPHAT_RADII = [3, 5, 8, 12]
 
 for folder in [output_folder, proofs_folder]:
-    if not os.path.exists(folder):
-        os.mkdir(folder)
+    os.makedirs(folder, exist_ok=True)
 
 
 def filter_saturated_images(images, masks):

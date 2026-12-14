@@ -13,10 +13,9 @@ plt.rcParams.update({'font.size': 14})
 logger.info('import OK')
 
 input_folder = 'raw_data/'
-output_folder = 'results/plotting/'
+output_folder = 'results/line_profiles/'
 
-if not os.path.exists(output_folder):
-    os.mkdir(output_folder)
+os.makedirs(output_folder, exist_ok=True)
 
 
 # ---------------- initialize file lists ----------------
